@@ -16,9 +16,9 @@ export function buildSupabasePayload(submission) {
     reference_id: referenceId,
     submitted_at: submittedAt,
     user: {
-      full_name: contactInfo.fullName || '',
-      email: contactInfo.email || '',
-      notes: contactInfo.notes || '',
+      full_name: (contactInfo.fullName || '').trim(),
+      email: (contactInfo.email || '').trim(),
+      notes: (contactInfo.notes || '').trim(),
     },
     project: {
       project_name: answers.project_name || 'Untitled Project',

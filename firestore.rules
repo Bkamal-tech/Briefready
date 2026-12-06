@@ -1,0 +1,182 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // This security rules file assumes the following data structures:
+    //
+    // Collection: submission_logs
+    // Document ID: {referenceId} (matches reference_id, length 3..64)
+    // Fields:
+    //   - reference_id: string (required, immutable, must equal {referenceId}, length 3..64)
+    //   - submitted_at: string (required, immutable, ISO 8601 date/timestamp string, length 10..64)
+    //   - created_at: timestamp (required, immutable, must equal request.time via serverTimestamp())
+    //   - session_id: string (required, immutable, length 1..128)
+    //   - status: string (required, immutable, must equal 'submitted')
+    //   - user: map (required, exact keys: full_name, email, notes)
+    //       - full_name: string (required, length 1..200)
+    //       - email: string (required, valid email shape, length 3..320)
+    //       - notes: string (required, length 0..5000)
+    //   - project: map (required, exact keys: project_name, website_category,
+    //                   original_idea, target_audience, visual_style,
+    //                   color_scheme, selected_features)
+    //       - project_name: string (required, length 1..200)
+    //       - website_category: string (required, length 0..100)
+    //       - original_idea: string (required, length 0..5000)
+    //       - target_audience: string (required, length 0..2000)
+    //       - visual_style: string (required, length 0..100)
+    //       - color_scheme: map (required, exact keys: name, primary, secondary)
+    //           - name: string (required, length 0..100)
+    //           - primary: string (required, length 0..100)
+    //           - secondary: string (required, length 0..100)
+    //       - selected_features: list (required, size <= 30)
+    //   - selected_templates: list (required, size 1..20)
+    //
+    // Access Policy:
+    //   - Public project-brief intake (no Firebase Auth required yet): create-only
+    //     on /submission_logs/{referenceId} when full schema validation passes.
+    //   - Read, update, and delete are strictly denied to prevent public
+    //     enumeration, reading, or tampering of submitted user contact PII.
+    //   - All other paths are denied by default.
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Validate required fields exist on the root document
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Validate that the root document contains only the allowed fields
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Validate that a string value is within [minLen, maxLen]
+    function isValidString(val, minLen, maxLen) {
+      return val is string &&
+        val.size() >= minLen &&
+        val.size() <= maxLen;
+    }
+
+    // Validate email format
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() >= 3 &&
+        email.size() <= 320 &&
+        email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    // Validate ISO 8601 date or timestamp string format (YYYY-MM-DD or YYYY-MM-DDTHH:MM:SS...)
+    function isValidIsoTimestampString(dateStr) {
+      return isValidString(dateStr, 10, 64) &&
+        dateStr.matches("^\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}:\\d{2}.*)?$");
+    }
+
+    // Validate that a map contains exact required and allowed keys
+    function isExactMap(mapData, exactKeys) {
+      return mapData is map &&
+        mapData.keys().hasAll(exactKeys) &&
+        mapData.keys().hasOnly(exactKeys);
+    }
+
+    // Validate that a list is a list within [minSize, maxSize]
+    function isValidListRange(listData, minSize, maxSize) {
+      return listData is list &&
+        listData.size() >= minSize &&
+        listData.size() <= maxSize;
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUserContact(userMap) {
+      return isExactMap(userMap, ['full_name', 'email', 'notes']) &&
+        isValidString(userMap.full_name, 1, 200) &&
+        isValidEmail(userMap.email) &&
+        isValidString(userMap.notes, 0, 5000);
+    }
+
+    function isValidColorScheme(colorMap) {
+      return isExactMap(colorMap, ['name', 'primary', 'secondary']) &&
+        isValidString(colorMap.name, 0, 100) &&
+        isValidString(colorMap.primary, 0, 100) &&
+        isValidString(colorMap.secondary, 0, 100);
+    }
+
+    function isValidProjectBrief(projectMap) {
+      return isExactMap(projectMap, [
+          'project_name',
+          'website_category',
+          'original_idea',
+          'target_audience',
+          'visual_style',
+          'color_scheme',
+          'selected_features'
+        ]) &&
+        isValidString(projectMap.project_name, 1, 200) &&
+        isValidString(projectMap.website_category, 0, 100) &&
+        isValidString(projectMap.original_idea, 0, 5000) &&
+        isValidString(projectMap.target_audience, 0, 2000) &&
+        isValidString(projectMap.visual_style, 0, 100) &&
+        isValidColorScheme(projectMap.color_scheme) &&
+        isValidListRange(projectMap.selected_features, 0, 30);
+    }
+
+    function isValidSubmissionLog(data, referenceId) {
+      let allowedFields = [
+        'reference_id',
+        'submitted_at',
+        'created_at',
+        'session_id',
+        'status',
+        'user',
+        'project',
+        'selected_templates'
+      ];
+
+      return hasRequiredFields(allowedFields) &&
+        hasOnlyAllowedFields(allowedFields) &&
+        isValidString(data.reference_id, 3, 64) &&
+        data.reference_id == referenceId &&
+        isValidIsoTimestampString(data.submitted_at) &&
+        data.created_at is timestamp &&
+        data.created_at == request.time &&
+        isValidString(data.session_id, 1, 128) &&
+        data.status is string &&
+        data.status == 'submitted' &&
+        isValidUserContact(data.user) &&
+        isValidProjectBrief(data.project) &&
+        isValidListRange(data.selected_templates, 1, 20);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /submission_logs/{referenceId} {
+      // Deny all reads so submitted user PII (full_name, email, notes) cannot be enumerated or read
+      allow read: if false;
+
+      // Allow public brief submission create only when the entire payload matches the strict schema
+      allow create: if isValidSubmissionLog(request.resource.data, referenceId);
+
+      // Deny updates and deletes to prevent overwriting or tampering with submitted briefs
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // Default deny all other paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

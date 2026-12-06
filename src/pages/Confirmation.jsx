@@ -156,7 +156,9 @@ export default function Confirmation() {
                 </span>
               </div>
               <div className="mt-2 border-t border-[#E6E8EC] pt-2 text-[11px] text-[#6E747E]">
-                Your brief has been recorded and is ready for review.
+                {submissionResult.firestoreSave?.savedToFirestore
+                  ? 'Your brief has been saved to Cloud Firestore and is ready for review.'
+                  : 'Your brief has been recorded locally and is ready for review.'}
               </div>
             </div>
 

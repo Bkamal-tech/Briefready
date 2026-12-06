@@ -253,12 +253,14 @@ export async function submitFinalProject({
       contactInfo,
     };
 
-    const { logEntry, diskSave } = await recordSubmissionLog(submissionRecord);
+    const { logEntry, diskSave, firestoreSave } = await recordSubmissionLog(submissionRecord);
 
     return {
       ...submissionRecord,
+      isMockSubmission: !firestoreSave?.savedToFirestore,
       logEntry,
       diskSave,
+      firestoreSave,
     };
   }
 
