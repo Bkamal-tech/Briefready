@@ -159,22 +159,55 @@ export async function getRequirementSummary({ sessionId, projectIdea, answers = 
  * Generates 4 mock homepage design templates ordered by relevance to the user's answers.
  * Future backend integration: POST /api/projects/:sessionId/templates/generate
  */
-export async function generateTemplates({ sessionId, answers = {} } = {}) {
-  await delay(420);
 
-  const preferredCategory = answers.website_category;
-  const sorted = [...MOCK_TEMPLATES].sort((a, b) => {
-    const aMatch = a.category === preferredCategory ? 1 : 0;
-    const bMatch = b.category === preferredCategory ? 1 : 0;
-    return bMatch - aMatch;
-  });
+export async function generateTemplates({
+  sessionId,
+  projectIdea,
+  answers = {},
+} = {}) {
+  const apiUrl = import.meta.env.VITE_API_URL;
 
-  return {
-    sessionId: sessionId || 'mock-session',
-    isMockData: true,
-    templates: sorted,
-  };
+  if (!apiUrl) {
+    throw new Error('Backend URL is missing. Set VITE_API_URL in your .env file.');
+  }
+
+  try {
+    const response = await fetch(
+      `${apiUrl.replace(/\/$/, '')}/api/templates/generate`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          session_id: sessionId,
+          project_idea: projectIdea,
+          answers,
+        }),
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.detail || `Backend request failed (${response.status}).`);
+    }
+
+    if (!data.success || !Array.isArray(data.templates)) {
+      throw new Error('Invalid template response from backend.');
+    }
+
+    return {
+      sessionId: data.session_id || sessionId,
+      isMockData: false,
+      templates: data.templates,
+    };
+  } catch (error) {
+    console.error('BriefReady generation failed:', error);
+    throw error;
+  }
 }
+
 
 /**
  * Records the user's selected homepage template(s).
