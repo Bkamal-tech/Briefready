@@ -213,32 +213,30 @@ export async function generateTemplates({
  * Records the user's selected homepage template(s).
  * Future backend integration: POST /api/projects/:sessionId/templates/select
  */
-export async function selectTemplate({ sessionId, templateId, templateIds }) {
-  await delay(140);
 
+export async function selectTemplate({
+  sessionId,
+  templateId,
+  templateIds,
+} = {}) {
   const ids = Array.isArray(templateIds)
     ? templateIds
     : templateId
       ? [templateId]
       : [];
 
-  const templates = ids
-    .map((id) => MOCK_TEMPLATES.find((t) => t.id === id))
-    .filter(Boolean);
-
-  if (ids.length > 0 && templates.length === 0) {
-    throw new Error('Selected template could not be found.');
+  if (ids.length === 0) {
+    throw new Error('Please select at least one template.');
   }
 
   return {
     selected: true,
     sessionId: sessionId || 'mock-session',
-    templateId: ids[0] || null,
+    templateId: ids[0],
     templateIds: ids,
-    template: templates[0] || null,
-    templates,
   };
 }
+
 
 /**
  * Simulates final project brief submission.
