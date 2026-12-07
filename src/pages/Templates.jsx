@@ -36,7 +36,11 @@ export default function Templates() {
     try {
       setLoading(true);
       setError('');
-      const response = await generateTemplates({ sessionId, answers });
+   const response = await generateTemplates({
+  sessionId,
+  projectIdea,
+  answers,
+   });
       setTemplates(response.templates || []);
     } catch (err) {
       setError(err.message || 'Unable to load homepage templates.');
